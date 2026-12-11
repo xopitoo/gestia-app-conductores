@@ -30,14 +30,13 @@ body {
       radial-gradient(40rem 32rem at 70% 100%, #a78bfa4d, transparent 65%),
       radial-gradient(30rem 26rem at 0% 90%, #8f7bff40, transparent 65%),
       #f4f0ff;
-    background-attachment: fixed;
   }
 
-  /* Paneles grandes: contenedor principal y menú lateral */
+  /* Contenedor principal: translúcido pero SIN backdrop-filter. Un filtro en un
+     ancestro hace que las ventanas emergentes (position: fixed) se midan
+     contra este panel y no contra la pantalla, y salen recortadas. */
   main.bg-white\/70 {
-    background-color: #ffffff47;
-    -webkit-backdrop-filter: blur(24px) saturate(170%);
-    backdrop-filter: blur(24px) saturate(170%);
+    background-color: #ffffff59;
     border: 1px solid #ffffff8c;
     box-shadow:
       inset 0 1px 0 #ffffffcc,
@@ -50,8 +49,9 @@ body {
     background-color: transparent;
     background-image:
       linear-gradient(115deg, #ffffff52 0%, #ffffff1f 38%, #ede9fe33 70%, #bfb0fc40 100%);
-    -webkit-backdrop-filter: blur(14px) saturate(190%);
-    backdrop-filter: blur(14px) saturate(190%);
+    /* Sin backdrop-filter: dentro de una tarjeta vive el extracto del tramitador
+       (position: fixed) y un filtro en el ancestro lo dejaría recortado. El
+       fondo de atrás ya es suave, así que el desenfoque casi no se nota. */
     border-color: #ffffff80;
     border-radius: 1.5rem;
     box-shadow:
@@ -62,6 +62,19 @@ body {
     transition: box-shadow 0.2s, transform 0.2s;
   }
 
+  /* Ventanas emergentes (extracto, campana de notificaciones): vidrio no, se
+     leen mal sobre el contenido de atrás. Van blancas y sólidas. */
+  [role="dialog"] .bg-white,
+  [role="dialog"] .rounded-2xl,
+  main .fixed.bg-white {
+    background-color: #ffffff !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-color: #e2e8f0;
+    box-shadow: 0 24px 48px -16px #1e1b4b59;
+  }
+
   main a.rounded-2xl.bg-white:hover,
   main a.rounded-xl.bg-white:hover,
   main button.rounded-2xl.bg-white:hover {
@@ -69,7 +82,6 @@ body {
       inset 0 1px 0 #fff,
       inset 0 -1px 0 #8f7bff26,
       0 18px 36px -12px #7c5cff70;
-    transform: translateY(-2px);
   }
 
   /* El menú lateral es vidrio solo en escritorio; en el celular es un cajón opaco. */
@@ -104,8 +116,9 @@ body {
   pointer-events: none;
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 30;
   overflow: hidden;
+  contain: strict;
 }
 .xmas-lights {
   position: absolute;
@@ -142,6 +155,7 @@ body {
   border-radius: 9999px;
   background: #ffffffd9;
   box-shadow: 0 0 6px #ffffff, 0 0 2px #8f7bff66;
+  will-change: transform;
   animation-name: xmas-nieve;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
