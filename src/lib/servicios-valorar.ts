@@ -10,7 +10,6 @@
 export type ServicioClave =
   | "examen_sencillo"
   | "examen_doble"
-  | "promo_taxistas"
   | "runt"
   | "modificacion_runt"
   | "impresion"
@@ -20,7 +19,6 @@ export type ServicioClave =
 export const SERVICIO_ETIQUETA: Record<ServicioClave, { singular: string; plural: string }> = {
   examen_sencillo: { singular: "examen sencillo", plural: "exámenes sencillos" },
   examen_doble: { singular: "examen doble", plural: "exámenes dobles" },
-  promo_taxistas: { singular: "promo taxistas", plural: "promos taxistas" },
   runt: { singular: "inscripción al RUNT", plural: "inscripciones al RUNT" },
   modificacion_runt: { singular: "modificación RUNT", plural: "modificaciones RUNT" },
   impresion: { singular: "impresión", plural: "impresiones" },
@@ -32,7 +30,6 @@ export const SERVICIO_ETIQUETA: Record<ServicioClave, { singular: string; plural
 const ORDEN: ServicioClave[] = [
   "examen_sencillo",
   "examen_doble",
-  "promo_taxistas",
   "runt",
   "modificacion_runt",
   "impresion",
@@ -49,9 +46,9 @@ export function clasificarServicio(nombreProducto: string): ServicioClave | null
   if (n.includes("adicional datafono")) return null;
   if (n.includes("modificacion runt")) return "modificacion_runt";
   if (/\brunt\b/.test(n)) return "runt";
-  if (n.includes("promo taxistas")) return "promo_taxistas";
-  if (n.includes("combo medico doble")) return "examen_doble";
-  if (n.includes("combo medico")) return "examen_sencillo";
+  if (n.includes("promo taxistas")) return "examen_sencillo";
+  // Todo combo médico (con lámina o doble) son 2 exámenes: examen doble, con 1 solo PIN.
+  if (n.includes("combo medico")) return "examen_doble";
   if (/^examen 2/.test(n)) return "examen_doble";
   if (/^examen 1/.test(n)) return "examen_sencillo";
   if (n.includes("duplicado")) return "duplicado";
@@ -67,7 +64,6 @@ export type ServicioResumen = { clave: ServicioClave; cantidad: number; valor: n
 const PRIORIDAD: ServicioClave[] = [
   "examen_doble",
   "examen_sencillo",
-  "promo_taxistas",
   "runt",
   "modificacion_runt",
   "impresion",
@@ -75,7 +71,7 @@ const PRIORIDAD: ServicioClave[] = [
   "otros",
 ];
 
-export const CLAVES_EXAMEN: ServicioClave[] = ["examen_sencillo", "examen_doble", "promo_taxistas"];
+export const CLAVES_EXAMEN: ServicioClave[] = ["examen_sencillo", "examen_doble"];
 
 export type VentaServicio = { clave: ServicioClave; valor: number; exigePin: boolean };
 
