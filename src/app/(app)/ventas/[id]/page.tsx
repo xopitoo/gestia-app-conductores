@@ -13,6 +13,7 @@ import { EditarMetodoPago } from "./editar-metodo-pago";
 import { CorregirProductos } from "./corregir-productos";
 import { EditarPrecioTramitador } from "./editar-precio-tramitador";
 import { PinesForm } from "./pines-form";
+import { pinesRequeridosVenta, SEDE_VALORAR_ID } from "@/lib/pines";
 import { RuntBadge } from "@/app/(app)/clientes/runt-badge";
 import { RuntConsultaLink } from "@/components/runt-link";
 import { badgeClass, ESTADO_VENTA_LABEL, linkClass } from "@/lib/ui";
@@ -120,9 +121,9 @@ export default async function VentaDetailPage({
     supabase.from("venta_pines").select("id, pin").eq("venta_id", id).order("created_at"),
   ]);
   const cursosPorProducto = new Map((productosPin ?? []).map((p) => [p.id, p.cursos_reales]));
-  const pinesRequeridos = (items ?? []).reduce(
-    (acc, i) => acc + (i.producto_id ? (cursosPorProducto.get(i.producto_id) ?? 0) : 0),
-    0,
+  const pinesRequeridos = pinesRequeridosVenta(
+    venta.sede_id === SEDE_VALORAR_ID,
+    (items ?? []).reduce((acc, i) => acc + (i.producto_id ? (cursosPorProducto.get(i.producto_id) ?? 0) : 0), 0),
   );
   const pinesFaltan = venta.estado === "anulada" ? 0 : Math.max(0, pinesRequeridos - (pinesVenta ?? []).length);
 
@@ -288,7 +289,9 @@ export default async function VentaDetailPage({
 
         {pinesRequeridos > 0 || (pinesVenta ?? []).length > 0 ? (
           <div className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-span-2">
-            <h2 className="mb-3 text-sm font-semibold text-slate-800">PIN del curso</h2>
+            <h2 className="mb-3 text-sm font-semibold text-slate-800">
+              {venta.sede_id === SEDE_VALORAR_ID ? "PIN" : "PIN del curso"}
+            </h2>
             {(pinesVenta ?? []).length > 0 ? (
               <ul className="mb-3 flex flex-wrap gap-2">
                 {(pinesVenta ?? []).map((p) => (

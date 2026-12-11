@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, MetodoPago } from "./supabase/types";
+import { SEDE_VALORAR_ID } from "./pines";
+import { clasificarVenta, resumirVentas, type ServicioResumen, type VentaServicio } from "./servicios-valorar";
 
 export type CierreMovimiento = {
   id: string;
@@ -13,6 +15,12 @@ export type CierreMovimiento = {
   /** Solo aplica a ingresos ligados a una venta: true si no fue el primer pago de esa venta. */
   esAbono: boolean;
   referido: string | null;
+  /** PIN registrado de la venta de este ingreso (null si no tiene). */
+  pin: string | null;
+  /** Cuántas llaves se dibujan junto al PIN: 2 si la venta es de examen doble/combo doble, 1 en los demás casos con PIN. */
+  llaves: number;
+  /** Solo Valorar: la venta exige PIN (examen, combo, promo) y todavía no lo tiene. */
+  pinFaltante: boolean;
 };
 
 export type CierreVentaPendiente = {
@@ -52,6 +60,13 @@ export type CierreCajaData = {
   ventasPendientes: CierreVentaPendiente[];
   totalPendiente: number;
   totalVentasHoy: number;
+  /** Solo C.R.C. Valorar: servicios del día por tipo (exámenes sencillos/dobles, RUNT...). Vacío en las demás sedes. */
+  servicios: ServicioResumen[];
+  /** Mostrar la columna de PIN en el detalle de ingresos (Valorar, o cualquier sede que tenga PIN en esta caja). */
+  mostrarColumnaPin: boolean;
+  /** Solo Valorar: ventas del día que exigen PIN (exámenes, combos, promo) y cuántas ya lo tienen. */
+  ventasExigenPin: number;
+  ventasConPin: number;
 };
 
 /**
@@ -75,7 +90,7 @@ export async function getCierreCajaData(
   // antes de cerrar), se usa el momento actual en vez de closed_at (null).
   const cierreHasta = sesion.closed_at ?? new Date().toISOString();
 
-  const [{ data: sede }, { data: movimientos }, { data: perfiles }, { data: ventasPendientesRaw }, { count: ventasHoyCount }] =
+  const [{ data: sede }, { data: movimientos }, { data: perfiles }, { data: ventasPendientesRaw }, { data: ventasHoyRows }] =
     await Promise.all([
       supabase.from("sedes").select("name").eq("id", sesion.sede_id).maybeSingle(),
       supabase
@@ -104,18 +119,77 @@ export async function getCierreCajaData(
       // estado de pago (pagada/abonada) — excluye las anuladas.
       supabase
         .from("ventas")
-        .select("id", { count: "exact", head: true })
+        .select("id")
         .eq("sede_id", sesion.sede_id)
         .neq("estado", "anulada")
         .gte("created_at", sesion.opened_at)
         .lte("created_at", cierreHasta),
     ]);
 
+  // Valorar: se cuenta por tipo de servicio (cada producto de la venta) y se
+  // cruza con los PIN registrados, en vez de un solo "N ventas".
+  let servicios: ServicioResumen[] = [];
+  let ventasExigenPin = 0;
+  let ventasConPin = 0;
+  if (sesion.sede_id === SEDE_VALORAR_ID && (ventasHoyRows ?? []).length > 0) {
+    const idsHoy = (ventasHoyRows ?? []).map((v) => v.id);
+    const itemsPorVenta = new Map<string, { nombre: string; precio: number }[]>();
+    const conPin = new Set<string>();
+    for (let i = 0; i < idsHoy.length; i += 100) {
+      const trozo = idsHoy.slice(i, i + 100);
+      const [{ data: its }, { data: pns }] = await Promise.all([
+        supabase.from("venta_items").select("venta_id, nombre, precio").in("venta_id", trozo),
+        supabase.from("venta_pines").select("venta_id").in("venta_id", trozo),
+      ]);
+      for (const it of its ?? []) {
+        const lista = itemsPorVenta.get(it.venta_id) ?? [];
+        lista.push({ nombre: it.nombre, precio: it.precio });
+        itemsPorVenta.set(it.venta_id, lista);
+      }
+      for (const p of pns ?? []) conPin.add(p.venta_id);
+    }
+    const clasificadas: VentaServicio[] = [];
+    for (const [ventaId, items] of itemsPorVenta) {
+      const c = clasificarVenta(items);
+      if (!c) continue;
+      clasificadas.push(c);
+      if (c.exigePin) {
+        ventasExigenPin += 1;
+        if (conPin.has(ventaId)) ventasConPin += 1;
+      }
+    }
+    servicios = resumirVentas(clasificadas);
+  }
+
   const ventaIds = [...new Set((movimientos ?? []).map((m) => m.venta_id).filter((v): v is string => !!v))];
   const { data: ventas } =
     ventaIds.length > 0
       ? await supabase.from("ventas").select("id, cliente_id, referido_nombre, tramitador_id").in("id", ventaIds)
       : { data: [] as { id: string; cliente_id: string; referido_nombre: string | null; tramitador_id: string | null }[] };
+
+  // PIN de las ventas de esta caja (marca en el detalle de ingresos) y, en
+  // Valorar, cuáles exigen PIN para avisar las que todavía no lo tienen.
+  const pinesPorVenta = new Map<string, string[]>();
+  const exigePinPorVenta = new Map<string, boolean>();
+  const llavesPorVenta = new Map<string, number>();
+  const esValorarSede = sesion.sede_id === SEDE_VALORAR_ID;
+  for (let i = 0; i < ventaIds.length; i += 100) {
+    const trozo = ventaIds.slice(i, i + 100);
+    const [{ data: pns }, { data: its }] = await Promise.all([
+      supabase.from("venta_pines").select("venta_id, pin").in("venta_id", trozo),
+      esValorarSede
+        ? supabase.from("venta_items").select("venta_id, nombre, precio").in("venta_id", trozo)
+        : Promise.resolve({ data: [] as { venta_id: string; nombre: string; precio: number }[] }),
+    ]);
+    for (const p of pns ?? []) pinesPorVenta.set(p.venta_id, [...(pinesPorVenta.get(p.venta_id) ?? []), p.pin]);
+    const itemsDe = new Map<string, { nombre: string; precio: number }[]>();
+    for (const it of its ?? []) itemsDe.set(it.venta_id, [...(itemsDe.get(it.venta_id) ?? []), it]);
+    for (const [vid, lista] of itemsDe) {
+      const c = clasificarVenta(lista);
+      exigePinPorVenta.set(vid, c?.exigePin ?? false);
+      llavesPorVenta.set(vid, c?.clave === "examen_doble" ? 2 : 1);
+    }
+  }
 
   const ventasPendientes = ventasPendientesRaw ?? [];
   const pendienteVentaIds = ventasPendientes.map((v) => v.id);
@@ -182,6 +256,14 @@ export async function getCierreCajaData(
       clienteNombre: venta ? clienteDe(venta.cliente_id) : null,
       esAbono: m.venta_id != null && primerPagoDeVenta.get(m.venta_id) !== m.created_at,
       referido: venta ? referidoDe(venta) : null,
+      pin: m.venta_id ? (pinesPorVenta.get(m.venta_id)?.join(", ") ?? null) : null,
+      // Valorar: 1 llave por examen sencillo, 2 por examen doble/combo doble. CEAPP: una por PIN registrado (un combo trae 2).
+      llaves: m.venta_id && pinesPorVenta.has(m.venta_id)
+        ? esValorarSede
+          ? (llavesPorVenta.get(m.venta_id) ?? 1)
+          : pinesPorVenta.get(m.venta_id)!.length
+        : 0,
+      pinFaltante: m.venta_id != null && !pinesPorVenta.has(m.venta_id) && exigePinPorVenta.get(m.venta_id) === true,
     };
   };
 
@@ -235,6 +317,10 @@ export async function getCierreCajaData(
     totalesPorMetodo: [...totalesPorMetodoMap.entries()].map(([metodo, monto]) => ({ metodo, monto })),
     ventasPendientes: ventasPendientesConDetalle,
     totalPendiente: ventasPendientesConDetalle.reduce((acc, v) => acc + v.pendiente, 0),
-    totalVentasHoy: ventasHoyCount ?? 0,
+    totalVentasHoy: (ventasHoyRows ?? []).length,
+    mostrarColumnaPin: esValorarSede || pinesPorVenta.size > 0,
+    servicios,
+    ventasExigenPin,
+    ventasConPin,
   };
 }

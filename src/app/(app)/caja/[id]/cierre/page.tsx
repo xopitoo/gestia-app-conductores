@@ -8,6 +8,8 @@ import { METODO_PAGO_STYLE } from "@/lib/metodo-pago-ui";
 import { getSedeBranding } from "@/lib/sede-branding";
 import { PrintButton } from "@/components/print-button";
 import { badgeClass } from "@/lib/ui";
+import { AlertTriangle, KeyRound } from "lucide-react";
+import { SERVICIO_ETIQUETA, frasesServicios } from "@/lib/servicios-valorar";
 
 export const metadata: Metadata = { title: "Cierre de caja | Gestia App Conductores" };
 
@@ -57,6 +59,10 @@ export default async function CierreCajaPage({
     totalesPorMetodo,
     ventasPendientes,
     totalVentasHoy,
+    mostrarColumnaPin,
+    servicios,
+    ventasExigenPin,
+    ventasConPin,
   } = cierre;
 
   const branding = getSedeBranding(sedeNombre, organization.name);
@@ -173,6 +179,37 @@ export default async function CierreCajaPage({
           </div>
         </div>
 
+        {/* Ventas del día por tipo (solo Valorar): examen sencillo/doble, RUNT, impresión... */}
+        {servicios.length > 0 ? (
+          <div className="mt-4">
+            <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Ventas del día por tipo</p>
+            <p className="mb-2 text-sm font-semibold text-slate-900">{frasesServicios(servicios)}</p>
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-300 text-left text-slate-500">
+                  <th className="py-1.5 pr-2 font-medium">Tipo</th>
+                  <th className="py-1.5 pr-2 text-right font-medium">Ventas</th>
+                  <th className="py-1.5 pl-2 text-right font-medium">Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {servicios.map((s) => (
+                  <tr key={s.clave} className="border-b border-slate-100">
+                    <td className="py-1.5 pr-2 font-medium text-slate-800 capitalize">
+                      {SERVICIO_ETIQUETA[s.clave].plural}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right">{s.cantidad}</td>
+                    <td className="py-1.5 pl-2 text-right">{formatCOP(s.valor)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-1.5 text-[11px] text-slate-500">
+              PIN registrado en {ventasConPin} de {ventasExigenPin} ventas que lo exigen.
+            </p>
+          </div>
+        ) : null}
+
         {/* Detalle de ingresos */}
         <div className="mt-4">
           <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
@@ -182,6 +219,7 @@ export default async function CierreCajaPage({
             <thead>
               <tr className="border-b border-slate-300 text-left text-slate-500">
                 <th className="py-1.5 pr-2 font-medium">Hora</th>
+                {mostrarColumnaPin ? <th className="py-1.5 pr-2 text-center font-medium">PIN</th> : null}
                 <th className="py-1.5 pr-2 font-medium">Cliente</th>
                 <th className="py-1.5 pr-2 font-medium">Tipo</th>
                 <th className="py-1.5 pr-2 font-medium">Referido</th>
@@ -195,8 +233,26 @@ export default async function CierreCajaPage({
                   <td className="py-1.5 pr-2 whitespace-nowrap text-slate-500">
                     {formatDateTime(m.created_at).split(", ")[1] ?? formatDateTime(m.created_at)}
                   </td>
-                  <td className="py-1.5 pr-2 font-medium text-slate-800 italic">
-                    {m.clienteNombre ?? m.concepto}
+                  {mostrarColumnaPin ? (
+                    <td className="py-1.5 pr-2 text-center">
+                      {m.pin ? (
+                        <span title={`PIN ${m.pin}`} className="inline-flex items-center gap-1 text-emerald-700">
+                          {Array.from({ length: Math.max(1, m.llaves) }, (_, i) => (
+                            <KeyRound key={i} className="h-4 w-4" aria-label={i === 0 ? `Tiene PIN ${m.pin}` : undefined} />
+                          ))}
+                        </span>
+                      ) : m.pinFaltante ? (
+                        <span title="Falta registrar el PIN" className="inline-flex text-amber-600">
+                          <AlertTriangle className="h-3.5 w-3.5" aria-label="Falta el PIN" />
+                        </span>
+                      ) : null}
+                    </td>
+                  ) : null}
+                  <td className="py-1.5 pr-2">
+                    <span className="font-medium text-slate-800 italic">{m.clienteNombre ?? m.concepto}</span>
+                    {m.clienteNombre ? (
+                      <span className="block text-[10px] leading-tight text-slate-400">{m.concepto}</span>
+                    ) : null}
                   </td>
                   <td className="py-1.5 pr-2">
                     {m.clienteNombre ? (
@@ -218,7 +274,7 @@ export default async function CierreCajaPage({
               ))}
               {ingresos.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-4 text-center text-slate-400">
+                  <td colSpan={mostrarColumnaPin ? 7 : 6} className="py-4 text-center text-slate-400">
                     Sin ingresos en esta caja.
                   </td>
                 </tr>
@@ -227,7 +283,7 @@ export default async function CierreCajaPage({
             {ingresos.length > 0 ? (
               <tfoot>
                 <tr className="border-t-2 border-slate-800 font-semibold text-slate-900">
-                  <td colSpan={5} className="py-1.5 pr-2 text-right">
+                  <td colSpan={mostrarColumnaPin ? 6 : 5} className="py-1.5 pr-2 text-right">
                     Total ingresos
                   </td>
                   <td className="py-1.5 pl-2 text-right">{formatCOP(totalIngresos)}</td>

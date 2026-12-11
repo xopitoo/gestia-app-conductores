@@ -1,5 +1,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import { bogotaTodayRange } from "@/lib/bogota-date";
+import { SEDE_VALORAR_ID } from "@/lib/pines";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -142,6 +143,8 @@ export async function getEstadisticas(supabase: Supabase, sedeId: string | null,
       let q = supabase
         .from("venta_pines")
         .select("venta_id, pin, created_at")
+        // Los PIN de Valorar son del examen/certificado, no cursos: no cuentan aquí.
+        .neq("sede_id", SEDE_VALORAR_ID)
         .gte("created_at", desde)
         .order("created_at")
         .range(from, from + 999);

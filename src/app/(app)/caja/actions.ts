@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { pinesExigidosDesde, pinesRequeridosVenta, SEDE_VALORAR_ID } from "@/lib/pines";
 import { getViewerContext, resolveSedeId } from "@/lib/viewer";
 import { enviarCorreoCierreCaja } from "@/lib/caja-cierre-email";
 
@@ -41,18 +42,18 @@ export async function abrirCaja(
 
 type SupabaseCtx = Awaited<ReturnType<typeof getViewerContext>>["supabase"];
 
-/** El cierre solo exige PIN en ventas desde el 5/11/2026 (00:00 Bogotá): las anteriores quedaron sin PIN y no bloquean. */
-const PINES_EXIGIDOS_DESDE = "2026-11-05T05:00:00Z";
+// El cierre solo exige PIN en ventas desde una fecha por sede (ver lib/pines): las anteriores quedaron sin PIN y no bloquean.
 
 /** Cuántas ventas vivas de la sesión tienen menos PIN registrados que cursos reales en sus productos. */
 async function ventasConPinesFaltantes(supabase: SupabaseCtx, sesionId: string): Promise<number> {
   const { data: sesion } = await supabase.from("caja_sesiones").select("sede_id, opened_at").eq("id", sesionId).maybeSingle();
   if (!sesion) return 0;
+  const exigidosDesde = pinesExigidosDesde(sesion.sede_id);
   const { data: ventas } = await supabase
     .from("ventas")
     .select("id")
     .eq("sede_id", sesion.sede_id)
-    .gte("created_at", sesion.opened_at > PINES_EXIGIDOS_DESDE ? sesion.opened_at : PINES_EXIGIDOS_DESDE)
+    .gte("created_at", sesion.opened_at > exigidosDesde ? sesion.opened_at : exigidosDesde)
     .neq("estado", "anulada");
   const ventaIds = (ventas ?? []).map((v) => v.id);
   if (ventaIds.length === 0) return 0;
@@ -74,8 +75,11 @@ async function ventasConPinesFaltantes(supabase: SupabaseCtx, sesionId: string):
   const registrados = new Map<string, number>();
   for (const p of pines ?? []) registrados.set(p.venta_id, (registrados.get(p.venta_id) ?? 0) + 1);
 
+  const esValorar = sesion.sede_id === SEDE_VALORAR_ID;
   let faltantes = 0;
-  for (const [ventaId, n] of requeridos) if (n > (registrados.get(ventaId) ?? 0)) faltantes += 1;
+  for (const [ventaId, n] of requeridos) {
+    if (pinesRequeridosVenta(esValorar, n) > (registrados.get(ventaId) ?? 0)) faltantes += 1;
+  }
   return faltantes;
 }
 

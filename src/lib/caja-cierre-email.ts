@@ -1,4 +1,5 @@
 import { sendEmail } from "./email";
+import { frasesServicios } from "@/lib/servicios-valorar";
 import { formatCOP, formatDateTime, formatDate, formatTime } from "./format";
 import { getCierreCajaData } from "./caja-cierre-data";
 import { METODO_PAGO_LABEL } from "./supabase/types";
@@ -55,6 +56,10 @@ export async function enviarCorreoCierreCaja(supabase: SupabaseClient<Database>,
     ventasPendientes,
     totalPendiente,
     totalVentasHoy,
+    mostrarColumnaPin,
+    servicios,
+    ventasExigenPin,
+    ventasConPin,
   } = cierre;
 
   const esAutomatico = !sesion.closed_by;
@@ -77,7 +82,8 @@ export async function enviarCorreoCierreCaja(supabase: SupabaseClient<Database>,
           (m) => `
       <tr>
         <td ${td()}>${hora(m.created_at)}</td>
-        <td ${td()}><em>${m.clienteNombre ?? m.concepto}</em></td>
+        ${mostrarColumnaPin ? `<td ${td("text-align:center;")}>${m.pin ? "🔑".repeat(Math.max(1, m.llaves)) : m.pinFaltante ? "⚠" : ""}</td>` : ""}
+        <td ${td()}><em>${m.clienteNombre ?? m.concepto}</em>${m.clienteNombre ? `<br/><span style="font-size:10px;color:#94a3b8;">${m.concepto}</span>` : ""}</td>
         <td ${td()}>${m.clienteNombre ? (m.esAbono ? "Abono" : "Pago inicial") : "—"}</td>
         <td ${td()}>${m.referido ?? "—"}</td>
         <td ${td()}>${m.metodo_pago ? (METODO_PAGO_LABEL[m.metodo_pago] ?? m.metodo_pago) : "—"}</td>
@@ -129,6 +135,11 @@ export async function enviarCorreoCierreCaja(supabase: SupabaseClient<Database>,
       <p style="margin:0 0 14px;font-size:20px;">
         <strong>${totalVentasHoy}</strong> ${totalVentasHoy === 1 ? "venta hoy" : "ventas hoy"}
       </p>
+      ${
+        servicios.length > 0
+          ? `<p style="margin:-6px 0 14px;font-size:13px;color:#334155;"><strong>${frasesServicios(servicios)}</strong><br/><span style="color:#64748b;">PIN registrado en ${ventasConPin} de ${ventasExigenPin} ventas que lo exigen.</span></p>`
+          : ""
+      }
 
       <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px;">
         <tr>
@@ -165,7 +176,7 @@ export async function enviarCorreoCierreCaja(supabase: SupabaseClient<Database>,
       <p style="margin:0 0 6px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Ingresos del período (${ingresos.length})</p>
       <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px;">
         <thead><tr>
-          <th ${th}>Hora</th><th ${th}>Cliente</th><th ${th}>Tipo</th><th ${th}>Referido</th><th ${th}>Método</th><th ${thR}>Monto</th>
+          <th ${th}>Hora</th>${mostrarColumnaPin ? `<th ${th}>PIN</th>` : ""}<th ${th}>Cliente</th><th ${th}>Tipo</th><th ${th}>Referido</th><th ${th}>Método</th><th ${thR}>Monto</th>
         </tr></thead>
         <tbody>${filasIngresos}</tbody>
         <tfoot><tr>

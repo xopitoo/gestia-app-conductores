@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getViewerContext, resolveSedeId } from "@/lib/viewer";
 import { parseItems, parsePagos } from "./parse-form-arrays";
+import { pinesRequeridosVenta, SEDE_VALORAR_ID } from "@/lib/pines";
 import { adjuntarComprobantes } from "@/lib/comprobante-pago";
 import type { DescuentoTipo } from "@/lib/supabase/types";
 
@@ -64,7 +65,10 @@ export async function registrarVenta(
     ? await supabase.from("productos").select("id, cursos_reales").in("id", productoIds)
     : { data: [] };
   const cursosPorProducto = new Map((productosPin ?? []).map((p) => [p.id, p.cursos_reales ?? 0]));
-  const pinesRequeridos = items.reduce((acc, i) => acc + (i.producto_id ? (cursosPorProducto.get(i.producto_id) ?? 0) : 0), 0);
+  const pinesRequeridos = pinesRequeridosVenta(
+    sedeId === SEDE_VALORAR_ID,
+    items.reduce((acc, i) => acc + (i.producto_id ? (cursosPorProducto.get(i.producto_id) ?? 0) : 0), 0),
+  );
   if (pinesRequeridos > 0) {
     if (pines.length !== pinesRequeridos || pines.some((p) => !p)) {
       return { error: `Esta orden incluye ${pinesRequeridos} ${pinesRequeridos === 1 ? "curso" : "cursos"}: escribí ${pinesRequeridos === 1 ? "el PIN" : `los ${pinesRequeridos} PIN`} del curso.` };

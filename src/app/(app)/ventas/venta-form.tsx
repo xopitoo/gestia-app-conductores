@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { pinesRequeridosVenta } from "@/lib/pines";
 import { AlertTriangle, CheckCircle2, ChevronDown, HandCoins, Plus, X } from "lucide-react";
 import { registrarVenta } from "./actions";
 import { PagoLines } from "./pago-lines";
@@ -328,9 +329,9 @@ export function VentaForm({
 
   const clienteSeleccionado = clientes.find((c) => c.id === clienteId);
   // PINES de curso: un campo por cada curso real que traen los productos del carrito.
-  const pinesNecesarios = items.reduce(
-    (acc, item) => acc + (productos.find((p) => p.id === item.producto_id)?.cursos_reales ?? 0),
-    0,
+  const pinesNecesarios = pinesRequeridosVenta(
+    !esCeapp,
+    items.reduce((acc, item) => acc + (productos.find((p) => p.id === item.producto_id)?.cursos_reales ?? 0), 0),
   );
   const pinesValores = Array.from({ length: pinesNecesarios }, (_, i) => pines[i] ?? "");
   const faltanPines = pinesValores.some((p) => !p.trim());
@@ -780,7 +781,9 @@ export function VentaForm({
       {pinesNecesarios > 0 ? (
         <div className="flex flex-col gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3.5">
           <p className="text-sm font-semibold text-sky-800">
-            PIN del curso — obligatorio ({pinesNecesarios} {pinesNecesarios === 1 ? "curso" : "cursos"})
+            {esCeapp
+              ? `PIN del curso — obligatorio (${pinesNecesarios} ${pinesNecesarios === 1 ? "curso" : "cursos"})`
+              : "Número de PIN — obligatorio"}
           </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {pinesValores.map((valor, i) => (
