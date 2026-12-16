@@ -49,6 +49,11 @@ export default async function CajaPage({
   // cierre real pasó hoy. Por eso se incluye cualquier sesión que siga
   // abierta, o que se haya cerrado hoy, siempre que haya arrancado antes
   // de que termine el día de hoy.
+  //
+  // Además, el recepcionista ve las cajas de los últimos 7 días, para que
+  // sepa cuáles ya fueron recibidas por el administrador y cuáles siguen
+  // "No entregadas".
+  const ventanaRecepcion = new Date(inicioHoy.getTime() - 7 * 24 * 60 * 60 * 1000);
   let historialQuery = supabase
     .from("caja_sesiones")
     .select("id, opened_at, closed_at, opening_balance, closing_balance, estado, closed_by, recibida_at")
@@ -59,8 +64,10 @@ export default async function CajaPage({
       ? historialQuery.limit(20)
       : historialQuery
           .lt("opened_at", finHoy.toISOString())
-          .or(`closed_at.is.null,closed_at.gte.${inicioHoy.toISOString()}`);
+          .or(`closed_at.is.null,closed_at.gte.${ventanaRecepcion.toISOString()}`);
   const { data: historial } = await historialQuery;
+
+  const cajasNoEntregadas = (historial ?? []).filter((s) => s.estado === "cerrada" && !s.recibida_at).length;
 
   const sesionIds = (historial ?? []).map((s) => s.id);
   const { data: movimientosSesiones } = sesionIds.length
@@ -195,6 +202,13 @@ export default async function CajaPage({
         </div>
       ) : null}
 
+      {profile.role !== "admin" && cajasNoEntregadas > 0 ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          Tienes {cajasNoEntregadas} {cajasNoEntregadas === 1 ? "caja cerrada" : "cajas cerradas"} sin entregar al
+          administrador en los últimos 7 días. Aparecen como &quot;No entregada&quot; en el historial.
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="mb-3 text-sm font-semibold text-slate-800">Historial de cajas</h2>
@@ -241,7 +255,11 @@ export default async function CajaPage({
                         {s.estado === "cerrada" ? (
                           <div className="flex flex-col items-start gap-1">
                             <span className={badgeClass(s.recibida_at ? "success" : "warning")}>
-                              {s.recibida_at ? "Recibida" : "Por recibir"}
+                              {s.recibida_at
+                                ? "Recibida"
+                                : profile.role === "admin"
+                                  ? "Por recibir"
+                                  : "No entregada"}
                             </span>
                             {s.recibida_at ? (
                               <span className="text-xs text-slate-400">{formatDateTime(s.recibida_at)}</span>
@@ -273,7 +291,7 @@ export default async function CajaPage({
                     <td colSpan={7} className="py-6 text-center text-slate-400">
                       {profile.role === "admin"
                         ? "Sin cajas registradas todavía."
-                        : "Todavía no se abrió una caja hoy."}
+                        : "Todavía no se abrió una caja en los últimos días."}
                     </td>
                   </tr>
                 ) : null}
