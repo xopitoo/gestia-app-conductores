@@ -12,6 +12,7 @@ import { RecepcionistaDashboard } from "./recepcionista-dashboard";
 import { CarteraPorSedeChart } from "./cartera-por-sede-chart";
 import { CarteraAntiguedadChart } from "./cartera-antiguedad-chart";
 import { getTramitadoresConSaldo } from "@/lib/tramitador-saldo";
+import { ValoresPendientesTramitadores } from "./valores-pendientes-tramitadores";
 import { getEstadisticas, rangoDe } from "@/lib/estadisticas";
 import { EstadisticasAdmin } from "./estadisticas";
 
@@ -385,6 +386,8 @@ export default async function DashboardPage({
 
   const rango = rangoDe(rangoParam);
   const estadisticas = await getEstadisticas(supabase, sedeFilter, rango);
+  // Quiénes nos deben y a quiénes les debemos entre los tramitadores (todas las sedes, o la elegida).
+  const tramitadoresSaldo = (await getTramitadoresConSaldo(supabase, sedeFilter)).filter((t) => t.saldoAFavor !== 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -404,6 +407,8 @@ export default async function DashboardPage({
         <KpiCard label="Clientes activos" value={String(clientesCount ?? 0)} tone="slate" compact />
         <KpiCard label="Recaudado del mes" value={formatCOP(recaudadoMes)} tone="emerald" compact />
       </div>
+
+      <ValoresPendientesTramitadores tramitadores={tramitadoresSaldo} />
 
       <EstadisticasAdmin stats={estadisticas} sedes={sedes.map((x) => ({ id: x.id, name: x.name }))} sedeId={sedeFilter} rango={rango} />
 
