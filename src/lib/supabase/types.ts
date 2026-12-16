@@ -461,6 +461,17 @@ export type Database = {
         TramitadorPagoRow
       >;
       eliminar_tramitador: FunctionDef<{ p_tramitador_id: string; p_pin: string }, null>;
+      proximos_cumpleanos: FunctionDef<
+        { p_sede_id: string | null; p_dias: number },
+        {
+          id: string;
+          nombre_completo: string;
+          fecha_nacimiento: string;
+          telefono_pais: string | null;
+          telefono: string | null;
+          correo_electronico: string | null;
+        }[]
+      >;
       tramitadores_saldo: FunctionDef<
         { p_sede_id: string | null },
         {

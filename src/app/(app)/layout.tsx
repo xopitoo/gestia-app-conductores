@@ -5,6 +5,7 @@ import { Sidebar } from "./sidebar";
 import { Topbar } from "./topbar";
 import { NavidadDecor } from "@/components/navidad-decor";
 import { esNavidad } from "@/lib/navidad";
+import { bogotaTodayYMD } from "@/lib/bogota-date";
 
 export default async function AppLayout({
   children,
@@ -29,33 +30,37 @@ export default async function AppLayout({
 
   // Cumpleaños de clientes (hoy o en la próxima semana) — la otra mitad de
   // la campana, pensada como base para cuando exista un módulo de
-  // marketing que automatice el saludo/mensaje.
-  let clientesQuery = supabase
-    .from("clientes")
-    .select("id, nombre_completo, fecha_nacimiento, telefono_pais, telefono, correo_electronico")
-    .eq("active", true)
-    .not("fecha_nacimiento", "is", null);
-  if (profile.role === "recepcionista" && profile.sede_id) {
-    clientesQuery = clientesQuery.eq("sede_id", profile.sede_id);
-  }
+  // marketing que automatice el saludo/mensaje. El filtro por fecha lo hace
+  // la base (proximos_cumpleanos): antes se bajaban ~1.200 clientes en cada
+  // pantalla solo para quedarse con un puñado.
+  const cumpleanosQuery = supabase.rpc("proximos_cumpleanos", {
+    p_sede_id: profile.role === "recepcionista" && profile.sede_id ? profile.sede_id : null,
+    p_dias: 7,
+  });
 
   // Vencimientos de licencia (particular y/o público) — misma idea que los
   // cumpleaños: gente que se inscribió en una sede CEAPP o renovó en C.R.C.
   // Valorar, con la fecha ya calculada sola por actualizar_vencimiento_licencia.
+  // Solo se piden las vencidas o que vencen dentro de 30 días (lo único que
+  // muestra la campana); la mayoría de las licencias vencen años adelante.
+  const hoyBogota = bogotaTodayYMD();
+  const limiteLicencia = new Date(Date.UTC(hoyBogota.year, hoyBogota.month - 1, hoyBogota.day + 30))
+    .toISOString()
+    .slice(0, 10);
   let clientesLicenciaQuery = supabase
     .from("clientes")
     .select(
       "id, nombre_completo, sede_id, licencia_particular_vence, licencia_publico_vence, telefono_pais, telefono, correo_electronico",
     )
     .eq("active", true)
-    .or("licencia_particular_vence.not.is.null,licencia_publico_vence.not.is.null");
+    .or(`licencia_particular_vence.lte.${limiteLicencia},licencia_publico_vence.lte.${limiteLicencia}`);
   if (profile.role === "recepcionista" && profile.sede_id) {
     clientesLicenciaQuery = clientesLicenciaQuery.eq("sede_id", profile.sede_id);
   }
   // Las tres consultas de la campana son independientes: en paralelo, no una tras otra.
   const [{ count: pendientesCount }, { data: clientesConFecha }, { data: clientesConLicencia }] = await Promise.all([
     pendientesQuery,
-    clientesQuery,
+    cumpleanosQuery,
     clientesLicenciaQuery,
   ]);
   const cumpleanos = calcularProximosCumpleanos(clientesConFecha ?? []);
